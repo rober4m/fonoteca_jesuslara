@@ -59,45 +59,6 @@ def search(df, field, query, fuzzy=True, cutoff=0.8):
     s = key.map(score)
     return df[s >= cutoff].assign(_score=s[s >= cutoff]).sort_values("_score", ascending=False)
 
-@st.cache_resource
-def get_client():
-    return create_client(st.secrets["SUPABASE_URL"], st.secrets["SUPABASE_KEY"])
-
-def increment_visits():
-    try:
-        res = get_client().rpc("increment_counter", {"counter_name": "visits"}).execute()
-        return int(res.data)
-    except Exception:
-        return None
-# Counter functions
-try:
-    from supabase import create_client
-except ImportError:
-    create_client = None
-import json
-import urllib.error
-import urllib.request
-def increment_visits():
-    """Add 1 to the 'visits' counter in Supabase and return the new total (None if it fails)."""
-    try:
-        url = st.secrets["SUPABASE_URL"].rstrip("/")
-        key = st.secrets["SUPABASE_KEY"]
-        headers = {"apikey": key, "Content-Type": "application/json"}
-        if key.startswith("eyJ"):                      # older JWT-style keys also go in Authorization
-            headers["Authorization"] = f"Bearer {key}"
-        req = urllib.request.Request(
-            f"{url}/rest/v1/rpc/increment_counter",
-            data=json.dumps({"counter_name": "visits"}).encode(),
-            headers=headers,
-            method="POST",
-        )
-        with urllib.request.urlopen(req, timeout=5) as r:
-            return int(json.loads(r.read()))
-    except urllib.error.HTTPError as e:
-        st.session_state["counter_error"] = f"HTTP {e.code}: {e.read().decode()[:150]}"
-    except Exception as e:
-        st.session_state["counter_error"] = f"{type(e).__name__}: {e}"
-    return None
 
 ### App funcionalities
 # search by
@@ -131,16 +92,6 @@ else:
     shown = len(results)
     st.caption(f"{shown} resultados" + (" (mostrando los primeros 200)" if shown == 200 else ""))
     st.table(results[SHOW].rename(columns=str.capitalize).reset_index(drop=True))
-
-# Counter
-if "counter_tried" not in st.session_state:
-    st.session_state.counter_tried = True
-    st.session_state.total = increment_visits()
-
-if st.session_state.get("total") is not None:
-    st.caption(f"Visitas totales: {st.session_state.total:,}")
-elif "counter_error" in st.session_state:
-    st.caption(f"Contador no disponible: {st.session_state['counter_error']}")
 
 # Activities
 
