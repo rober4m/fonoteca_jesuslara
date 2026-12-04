@@ -1,25 +1,32 @@
-from playwright.sync_api import sync_playwright
+
+from playwright.sync_api import sync_playwright, TimeoutError
 
 URL = "https://fonoteca-jesuslara.streamlit.app"
 
-
 with sync_playwright() as p:
-    browser = p.chromium.launch()
+    browser = p.chromium.launch(headless=True)
     page = browser.new_page()
-    page.goto(URL, wait_until="domcontentloaded", timeout=60000)
-    page.wait_for_timeout(10000)
 
-    body = page.inner_text("body")
-    print("Page text (first 200 chars):", body[:200].replace("\n", " | "))
+    try:
+        page.goto(URL, wait_until="domcontentloaded", timeout=60000)
 
-    wake = page.get_by_text("get this app back up", exact=False)
-    if wake.count() > 0:
-        wake.first.click()
-        print("App was asleep: clicked the wake button")
-        page.wait_for_timeout(40000)
-    else:
-        print("No wake button found")
-        page.wait_for_timeout(20000)
+        # Check if the app is sleeping
+        wake = page.get_by_text("get this app back up", exact=False)
 
-    print("Final title:", page.title())
-    browser.close()
+        if wake.count() > 0 and wake.first.is_visible():
+            print("App is asleep. Waking up...")
+            wake.first.click()
+
+        # Wait for the Streamlit app
+        page.locator('[data-testid="stAppViewContainer"]').wait_for(
+            state="visible", timeout=120000
+        )
+
+        print("App is ready!")
+        print("Title:", page.title())
+
+    except TimeoutError:
+        print("App failed to load.")
+
+    finally:
+        browser.close()
